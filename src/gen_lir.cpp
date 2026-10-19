@@ -701,7 +701,7 @@ generateLirNode(const std::unique_ptr<HIR::Program>& prog){
   return progLir;
 }
 
-  static void print_lir_formatted(std::ofstream& f, const LirNodePtr& i);
+  static void print_lir_formatted(std::ofstream& f, const ConstLirNodePtr& i);
   void dumpLIR(const std::unique_ptr<Program>& prog, const std::string& filename){
     std::ofstream f;
     f.open(filename);
@@ -724,7 +724,8 @@ generateLirNode(const std::unique_ptr<HIR::Program>& prog){
     f.close();
   }
 
-  std::string print_lir(const LirNodePtr& i, bool is_cfg_mode){
+  std::string print_lir(const ConstLirNodePtr& i, bool is_cfg_mode){
+    //std::cerr << "-----print_lir():" << std::endl;
     const int d = i->d ? i->d->vn : 0;
     const int a = i->a ? i->a->vn : 0;
     const int b = i->b ? i->b->vn : 0;
@@ -843,9 +844,11 @@ generateLirNode(const std::unique_ptr<HIR::Program>& prog){
     case LirKind::LIR_LOAD:
       ret = std::format("Load: v{} <- [v{}]", d, b);
       break;
-    case LirKind::LIR_LOAD_SPILL:
-      ret = std::format("Load_spill: v{} <- [rbp-{}]", d, i->lvar->offset);
+    case LirKind::LIR_LOAD_SPILL:{
+      const int os = i->lvar ? i->lvar->offset : i->offset;
+      ret = std::format("Load_spill: v{} <- [rbp-{}]", d, os);
       break;
+    }
     case LirKind::LIR_LOAD_STACK:
       ret = std::format("Load_stack: v{} <- [rbp-{}]", d, i->lvar->offset);
       break;
@@ -859,9 +862,11 @@ generateLirNode(const std::unique_ptr<HIR::Program>& prog){
 	ret = std::format("Store: [v{}] <- v{}", a, b);
       }
       break;
-    case LirKind::LIR_STORE_SPILL:
-      ret = std::format("Store_spill: [rbp-{}] <- v{}", i->lvar->offset, a);
+    case LirKind::LIR_STORE_SPILL:{
+      const int os = i->lvar ? i->lvar->offset : i->offset;
+      ret = std::format("Store_spill: [rbp-{}] <- v{}", os, a);
       break;
+    }
     case LirKind::LIR_STORE_ARG:
       ret = std::format("Store_arg: [rbp-{}] <- argreg({})", i->lvar->offset, i->imm);
       break;
@@ -1040,7 +1045,8 @@ generateLirNode(const std::unique_ptr<HIR::Program>& prog){
     return ret;
   }
 
-  static void print_lir_formatted(std::ofstream& f, const LirNodePtr& i){
+  static void print_lir_formatted(std::ofstream& f,
+				  const ConstLirNodePtr& i){
     f << "  ";
     f << print_lir(i, false);
     f << "\n";

@@ -7,7 +7,7 @@
 #include "../../util.hpp"
 
 namespace Lunaria::LIR::Optimizer {
-  bool unreachable_code_elimination(std::shared_ptr<Function>& fn);
+  bool unreachable_code_elimination(const FunctionPtr& fn);
 }
 
 #endif

@@ -5,7 +5,7 @@
 #include "local/constant_div_reduction.hpp"
 #include "local/constant_mul_reduction.hpp"
 #include <bit>
-
+/*
 namespace Lunaria::LIR {
   struct LirSharedPtrHash {
     size_t operator()(const LirNodePtr& p) const {
@@ -13,19 +13,9 @@ namespace Lunaria::LIR {
     }
   };
 }
-
+*/
 namespace Lunaria::LIR::Optimizer {
   /*
-  static bool is_unary_opcode(LirKind k){
-    return k == LirKind::LIR_MOV
-      || k == LirKind::LIR_STORE
-      || k == LirKind::LIR_STORE_STACK
-      || k == LirKind::LIR_STORE_LABEL
-      //|| k == LirKind::LIR_LOAD
-      //|| k == LirKind::LIR_RETURN
-      || k == LirKind::LIR_BR;
-  }
-  */
   struct LirRhsHash {
     std::size_t operator()(const LirNodePtr& node) const {
       if(!node) return 0;
@@ -35,7 +25,8 @@ namespace Lunaria::LIR::Optimizer {
       return h1 ^ (h2 << 1) ^ (h3 << 2);
     }
   };
-
+  */
+  /*
   struct LirRhsEqual {
     bool operator()(const LirNodePtr& lhs, const LirNodePtr& rhs) const {
       if(!lhs || !rhs) return lhs == rhs;      
@@ -44,8 +35,8 @@ namespace Lunaria::LIR::Optimizer {
       return (lhs->a == rhs->a) && (lhs->b == rhs->b); 
     }
   };
-
-  static bool common_subexpression_elimination(BasicBlockPtr& bb){   
+  */
+  static bool common_subexpression_elimination(const BasicBlockPtr& bb){   
     bool changed = false;
     using CseTable = std::unordered_set<LirNodePtr, LirRhsHash, LirRhsEqual>;
     CseTable table;
@@ -65,6 +56,7 @@ namespace Lunaria::LIR::Optimizer {
 					  inst->d,
 					  nullptr,
 					  av_inst->d);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -101,7 +93,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
   
-  static bool constant_propagation(BasicBlockPtr& bb){
+  static bool constant_propagation(const BasicBlockPtr& bb){
     bool changed = false;
     std::unordered_map<LirNodePtr, int64_t, LirSharedPtrHash> table;
 
@@ -194,7 +186,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
 
-  static bool copy_propagation(BasicBlockPtr& bb){
+  static bool copy_propagation(const BasicBlockPtr& bb){
     bool changed = false;
     std::unordered_map<LirNodePtr, LirNodePtr, LirSharedPtrHash> table; //d --> b
 
@@ -311,7 +303,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
 
-  int64_t calc_constant(const LirNodePtr& inst){
+  int64_t calc_constant(const ConstLirNodePtr& inst){
     int64_t c = 0;
     switch(inst->opcode){
     case LirKind::LIR_ADD:
@@ -358,7 +350,7 @@ namespace Lunaria::LIR::Optimizer {
   }
 
   static void constant_folding(std::list<LirNodePtr>::iterator& iter,
-			       BasicBlockPtr& bb){
+			       const BasicBlockPtr& bb){
     auto& inst = *iter;
     const int64_t c = calc_constant(inst);
     auto imm_node = make_imm_node(c);
@@ -368,7 +360,7 @@ namespace Lunaria::LIR::Optimizer {
     iter = bb->insts.insert(iter, imm_node);	  
   }
 
-  static bool constant_foldings(BasicBlockPtr& bb){
+  static bool constant_foldings(const BasicBlockPtr& bb){
     bool changed = false;
     for(auto iter_inst = bb->insts.begin(); iter_inst != bb->insts.end(); ++iter_inst){
       auto& inst = *iter_inst;
@@ -383,7 +375,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
   
-  static bool peephole(BasicBlockPtr& bb){
+  static bool peephole(const BasicBlockPtr& bb){
     bool changed = false;
     for(auto iter = bb->insts.begin(); iter != bb->insts.end(); ++iter){
       auto inst = *iter;
@@ -396,6 +388,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    inst->b);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -409,6 +402,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    inst->a);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -426,6 +420,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    inst->a);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -442,6 +437,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    inst->a);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -497,7 +493,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
   
-  static bool propagate_address(BasicBlockPtr& bb){
+  static bool propagate_address(const BasicBlockPtr& bb){
     //stack address (local variable)
     //v1 <- [rbp-4]
     //v2 <- [v1]
@@ -576,7 +572,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
 
-  static bool redundant_load_elimination_stack(BasicBlockPtr& bb){
+  static bool redundant_load_elimination_stack(const BasicBlockPtr& bb){
     //redundant load elimination
     //Load_stack: v1 <- [rbp-4]
     //Load_stack: v2 <- [rbp-4] ==> v2 <- v1
@@ -597,6 +593,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    st_offset_table.find(inst->lvar->offset)->second);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -613,7 +610,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    node->d);
-	  
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, node);
 	  ++iter;
@@ -640,7 +637,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
 
-  static bool redundant_load_elimination_label(BasicBlockPtr& bb){
+  static bool redundant_load_elimination_label(const BasicBlockPtr& bb){
     //redundant load elimination
     //Load_label: v1 <- [g]
     //Load_label: v2 <- [g] ==> v2 <- v1
@@ -661,6 +658,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    load_table.find(inst->name)->second);
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, mov_node);
 	  changed = true;
@@ -677,7 +675,7 @@ namespace Lunaria::LIR::Optimizer {
 				    inst->d,
 				    nullptr,
 				    node->d);
-	  
+	  mov_node->lvar = inst->lvar;
 	  iter = bb->insts.erase(iter);
 	  iter = bb->insts.insert(iter, node);
 	  ++iter;
@@ -703,7 +701,7 @@ namespace Lunaria::LIR::Optimizer {
     return changed;
   }
   
-  bool optimize_bb(BasicBlockPtr& bb){
+  bool optimize_bb(const BasicBlockPtr& bb){
     //changed IR --> return true
     //otherwise --> return false
     bool changed = false;

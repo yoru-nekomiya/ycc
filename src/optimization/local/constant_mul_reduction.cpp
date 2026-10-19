@@ -2,10 +2,10 @@
 
 namespace Lunaria::LIR::Optimizer {
 
-  static void convert_mul_to_shift(LirNodePtr& node,
+  static void convert_mul_to_shift(const LirNodePtr& node,
 				   int64_t c,
 				   std::list<LirNodePtr>::iterator& iter,
-				   BasicBlockPtr& bb){
+				   const BasicBlockPtr& bb){
     const int num_shift = get_log2(c);
     /*
     auto shift_node = std::make_shared<LirNode>();
@@ -43,10 +43,10 @@ namespace Lunaria::LIR::Optimizer {
     }
   }
   
-  static bool convert_optimized_mul(LirNodePtr& n,
+  static bool convert_optimized_mul(const LirNodePtr& n,
 				    int64_t k,
 				    std::list<LirNodePtr>::iterator& iter,
-				    BasicBlockPtr& bb){
+				    const BasicBlockPtr& bb){
     //convert "n * k" to optimized instruction sequence using lea and shl
     assert(k != 1);
     assert(k != -1);
@@ -175,7 +175,7 @@ namespace Lunaria::LIR::Optimizer {
   }
   
   bool reduce_mul(std::list<LirNodePtr>::iterator& iter,
-		  BasicBlockPtr& bb){
+		  const BasicBlockPtr& bb){
     auto inst = *iter;
     bool changed = false;
     if(is_imm(inst->a) && !is_imm(inst->b)){

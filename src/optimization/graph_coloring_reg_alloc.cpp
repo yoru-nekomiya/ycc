@@ -7,7 +7,8 @@ static const std::string physical_regs[] = {"rax", "rdi", "rsi", "rdx", "rcx", "
 					    "r10", "r11", "rbx", "r12", "r13", "r14", "r15"};
 static const int COLOR = std::size(physical_regs);
 
-namespace Lunaria::LIR {
+namespace Lunaria::LIR::Optimizer {
+  /*
   struct LirSharedPtrHash {      
    size_t operator()(const LirNodePtr& p) const { 
      return std::hash<LirNode*>()(p.get());    
@@ -19,9 +20,33 @@ namespace Lunaria::LIR {
      return std::hash<BasicBlock*>()(p.get());    
    }
   };
+  
+  struct LirSharedPtrEqual {
+    bool operator()(const LirNodePtr& lhs, const LirNodePtr& rhs) const {
+      if (lhs == rhs) return true;       // アドレスが同じ（または共にnullptr）なら当然等しい
+      if (!lhs || !rhs) return false;    // 片方だけ nullptr なら等しくない
+      return lhs->vn == rhs->vn;         // vn の値を比較
+    }
+  };
+  */
 }
 
 namespace Lunaria::RegAlloc {
+  
+  struct LirSharedPtrAdressHash {      
+    size_t operator()(const LIR::LirNodePtr& p) const { 
+     return std::hash<LIR::LirNode*>()(p.get());    
+   }
+  };
+  
+  struct LirSharedPtrEqual {
+    bool operator()(const LIR::LirNodePtr& lhs, const LIR::LirNodePtr& rhs) const {
+      if (lhs == rhs) return true;       // アドレスが同じ（または共にnullptr）なら当然等しい
+      if (!lhs || !rhs) return false;    // 片方だけ nullptr なら等しくない
+      return lhs->vn == rhs->vn;         // vn の値を比較
+    }
+  };
+  
   struct LiveRangeNode {
     int id;
     bool is_physical;
@@ -49,7 +74,7 @@ namespace Lunaria::RegAlloc {
 
   static InterferenceGraph graph;
   static std::unordered_map<int, LIR::LirNodePtr> id_to_lirnode;
-  static std::unordered_map<LIR::LirNodePtr, int> lirnode_to_id;
+  static std::unordered_map<LIR::LirNodePtr, int, LIR::Optimizer::LirSharedPtrHash, LirSharedPtrEqual> lirnode_to_id;
 
   using PredSet = std::unordered_set<int>;
   using PredMap = std::unordered_map<int, PredSet>;
@@ -77,23 +102,32 @@ namespace Lunaria::RegAlloc {
     }
     return graph.nodes[id].alias = get_alias(graph.nodes[id].alias);
   }
+
+  std::unordered_map<int, std::unordered_set<LIR::LirNodePtr, LirSharedPtrAdressHash>> vn_to_nodes;
   
-  static std::vector<LIR::LirNodePtr>
-  collect_reg(LIR::FunctionPtr& fn){
+  static std::vector<LIR::LirNodePtr> collect_reg(const LIR::FunctionPtr& fn){
+    vn_to_nodes.clear();
     std::vector<LIR::LirNodePtr> list_reg;
-    std::unordered_set<LIR::LirNodePtr, LIR::LirSharedPtrHash> inserted;
+    //std::unordered_set<LIR::LirNodePtr, LIR::Optimizer::LirSharedPtrHash> inserted;
+    std::unordered_set<int> inserted;
+    //If an LirNode is cloned, there may be two or more LirNodes which have the same virtual register number (vn) and have the different memory address (p.get()).
+    //Therefore, this register allocation algorithm firstly allocates a register to the representative node and secondly allocates the register to the other nodes which have the same vn as the representative node.
+    
     for(auto& bb: fn->bbs){
-      if(bb->param /*&& !bb->param->is_fixed_reg*/
-	 && !inserted.contains(bb->param)){	
+      if(bb->param && !inserted.contains(bb->param->vn)){	
 	list_reg.push_back(bb->param);
-	inserted.insert(bb->param);
+	inserted.insert(bb->param->vn);
       }
+      if(bb->param) vn_to_nodes[bb->param->vn].insert(bb->param);
+      
       for(auto& lirNode: bb->insts){
-	if(lirNode->d /*&& !lirNode->d->is_fixed_reg*/
-	   && !inserted.contains(lirNode->d)){
+	if(lirNode->d && !inserted.contains(lirNode->d->vn)){
 	  list_reg.push_back(lirNode->d);
-	  inserted.insert(lirNode->d);
+	  inserted.insert(lirNode->d->vn);	  
 	}
+	if(lirNode->d) vn_to_nodes[lirNode->d->vn].insert(lirNode->d);
+	if(lirNode->a) vn_to_nodes[lirNode->a->vn].insert(lirNode->a);
+	if(lirNode->b) vn_to_nodes[lirNode->b->vn].insert(lirNode->b);
       }
     } //for bb
     return list_reg;
@@ -205,34 +239,35 @@ namespace Lunaria::RegAlloc {
 	}
 	//------
 	for(const auto& use: inst->Uses()){
-	  if(!LIR::is_imm_int32(use))
+	  if(!LIR::is_imm_int32(use)){
 	    gen.insert(lirnode_to_id.at(use));
+	  }
 	}
-	
+
 	if(inst->opcode == LIR::LirKind::LIR_STORE_ARG){
 	  const auto arg_num = inst->imm + 1;
 	  gen.insert(arg_num);
 	  continue;
 	}
       } //for iter
-      bb_to_gen.insert(std::make_pair(bb->label, gen));
-      bb_to_kill.insert(std::make_pair(bb->label, kill));
-      bb_to_in.insert(std::make_pair(bb->label, PredSet()));
-      bb_to_out.insert(std::make_pair(bb->label, PredSet()));  
+      bb_to_gen.insert_or_assign(bb->label, gen);
+      bb_to_kill.insert_or_assign(bb->label, kill);
+      bb_to_in.insert_or_assign(bb->label, PredSet());
+      bb_to_out.insert_or_assign(bb->label, PredSet());
     } //for bb
   }
 
   static void compute_dataflow_equation(LIR::FunctionPtr& fn){
     auto worklist = fn->get_reverse_topological_sort();
-    std::unordered_set<LIR::BasicBlockPtr, LIR::BasicBlockSharedPtrHash> workset(worklist.begin(), worklist.end());
+    std::unordered_set<LIR::BasicBlockPtr, LIR::Optimizer::BasicBlockSharedPtrHash> workset(worklist.begin(), worklist.end());
     while(!worklist.empty()){
       auto bb = worklist.front();
       worklist.pop_front();
       workset.erase(bb);
 
       const auto in_old = bb_to_in[bb->label];
-      const auto gen = bb_to_gen[bb->label];
-      const auto kill = bb_to_kill[bb->label];
+      const auto& gen = bb_to_gen[bb->label];
+      const auto& kill = bb_to_kill[bb->label];
 
       //Compute OUT set
       //out[n] = Union(in[s]) (s in succ[n])
@@ -750,7 +785,9 @@ namespace Lunaria::RegAlloc {
     } //while
   }
 
-  static void select_color(){
+  static int spill_num = 0;
+  
+  static void select_color(const LIR::FunctionPtr& fn){
     while(!graph.select_stack.empty()){
       const int id = graph.select_stack.top();
       graph.select_stack.pop();
@@ -765,15 +802,36 @@ namespace Lunaria::RegAlloc {
 	  already_colored.insert(graph.nodes[r].color);
 	}
       }
-      for(int i = 0; i < COLOR; i++){
+      for(int i = 0; i < COLOR-1; i++){
 	if(!already_colored.contains(i)){
 	  graph.nodes[id].color = i;
 	  break;
 	}
       }
       if(graph.nodes[id].color == -1){
-	graph.nodes[id].is_actual_spill = true;
-	assert(false && "spilled register in graph coloring register allocation!");
+	graph.nodes[id].color = COLOR-1;
+	graph.nodes[id].is_actual_spill = true;	
+	//assert(false && "spilled register in graph coloring register allocation!");
+	std::cerr << "spilled register in graph coloring register allocation!" << std::endl;
+	
+	auto n = id_to_lirnode.at(id);
+	const std::string name = "__tmp_lvar_spill__" + std::to_string(spill_num++);
+	//const auto type = Lunaria::pointer_to(Lunaria::int_type);
+	std::shared_ptr<Lunaria::Type> type = nullptr;
+	if(n->type_size == 8){
+	  type = Lunaria::long_type;
+	} else if(n->type_size == 4){
+	  type = Lunaria::int_type;
+	} else if(n->type_size == 2){
+	  type = Lunaria::short_type;
+	} else if(n->type_size == 1){
+	  type = Lunaria::char_type;
+	}
+	assert(type != nullptr);
+	auto lvar = std::make_shared<Lunaria::Var>(name, type, true);
+	lvar->id = fn->localVars.size() + 1;
+	n->lvar = lvar;
+	fn->localVars.insert(lvar);
       }
       
     } //while
@@ -782,14 +840,20 @@ namespace Lunaria::RegAlloc {
   static int assign_reg_number(){
     int max_reg_pressure = INT_MIN;    
     for(const auto& n: graph.nodes){
-      if(!n.is_physical){
-	if(n.id == get_alias(n.id)){
-	  auto lirNode = id_to_lirnode.at(n.id);
-	  lirNode->rn = n.color;
-	  max_reg_pressure = std::max(max_reg_pressure, n.color);
-	  //std::cerr << lirNode->vn << " is colored to " << n.color << std::endl;
-	}
-      }
+      if(!n.is_physical
+	 && n.id == get_alias(n.id)){
+	auto lirNode = id_to_lirnode.at(n.id);
+	lirNode->rn = n.color;
+	max_reg_pressure = std::max(max_reg_pressure, n.color);
+	std::cerr << lirNode->vn << " (lirNode->vn) is colored to " << n.color << std::endl;
+	if(vn_to_nodes[lirNode->vn].size() >= 2){
+	  //assign the same register number to these lirnode
+	  for(const auto m: vn_to_nodes[lirNode->vn]){
+	    m->rn = n.color;
+	    std::cerr << m->vn << " (m->vn) is colored to " << n.color << std::endl;
+	  }
+	} //if	
+      } //if
     } //for n
 
     for(const auto& n: graph.nodes){
@@ -797,18 +861,99 @@ namespace Lunaria::RegAlloc {
 	 && n.id != get_alias(n.id)){
 	const int alias = get_alias(n.id);
 	auto lirNode = id_to_lirnode.at(n.id);
-	if(alias < COLOR){
+	if(alias < COLOR-1){
 	  lirNode->rn = alias;
 	} else {
 	  auto lirNode_alias = id_to_lirnode.at(alias);
 	  lirNode->rn = lirNode_alias->rn;
+	  
+	  if(vn_to_nodes[lirNode->vn].size() >= 2){
+	    //assign the same register number to these lirnode
+	    for(const auto m: vn_to_nodes[lirNode->vn]){
+	      m->rn = lirNode_alias->rn;
+	    }
+	  } //if
+	  
 	}
       }
     } //for n
     return max_reg_pressure;
   }
+
+  static void spill_store(const LIR::LirNodePtr& r,
+			  const std::shared_ptr<Var>& lvar,
+			  std::list<LIR::LirNodePtr>::iterator& iter,
+			  const LIR::BasicBlockPtr& bb,
+			  const LIR::FunctionPtr& fn){
+    if(!r) return;
+    if(!graph.nodes[lirnode_to_id.at(r)].is_actual_spill) return;
+
+    auto st = LIR::Optimizer::make_node(LIR::LirKind::LIR_STORE_SPILL,
+					nullptr, r, nullptr);
+    st->lvar = r->lvar;
+    /*
+    if(r->lvar){
+      st->lvar = r->lvar;
+    } else {
+      std::cerr << "---r->lvar is nullptr (store)" << std::endl;
+      if(lvar){
+	st->lvar = lvar;
+      } else {
+	std::cerr << "---lvar(arg) is nullptr (store)" << std::endl;
+	fn->spilled_reg.push_back(r);
+      }
+    }
+    */
+    iter = bb->insts.insert(++iter, st);
+    //std::cerr << "---insert: " << LIR::print_lir(*iter, false) << std::endl;
+    return;
+  }
   
-  void graph_coloring_register_allocation_x86_64(std::unique_ptr<LIR::Program>& prog){
+  static void spill_load(const LIR::LirNodePtr& r,
+			 const std::shared_ptr<Var>& lvar,
+			 std::list<LIR::LirNodePtr>::iterator iter,
+			 const LIR::BasicBlockPtr& bb,
+			 const LIR::FunctionPtr& fn){
+    if(!r) return;
+    if(LIR::is_imm_int32(r)) return;
+    if(!graph.nodes[lirnode_to_id.at(r)].is_actual_spill) return;
+    
+    auto load = LIR::Optimizer::make_node(LIR::LirKind::LIR_LOAD_SPILL,
+					  r, nullptr, nullptr);
+    load->lvar = r->lvar;
+    /*
+    if(r->lvar){
+      load->lvar = r->lvar;
+    } else {
+      std::cerr << "---r->lvar is nullptr (load)" << std::endl;
+      if(lvar){
+	load->lvar = lvar;
+      } else {
+	std::cerr << "---lvar(arg) is nullptr (load)" << std::endl;
+	fn->spilled_reg.push_back(r);
+      }
+    }
+    */
+    
+    auto it = bb->insts.insert(iter, load);
+    //std::cerr << "---insert: " << LIR::print_lir(*it, false) << std::endl;
+    return;
+  }
+  
+  static void emit_spill_code(const LIR::FunctionPtr& fn){
+    //std::cerr << "fn: " << fn->name << std::endl;
+    for(auto& bb: fn->bbs){
+      for(auto iter = bb->insts.begin(); iter != bb->insts.end(); ++iter){
+	//std::cerr << "inst: " << LIR::print_lir(*iter, false) << std::endl;
+	spill_load((*iter)->a, (*iter)->lvar, iter, bb, fn);
+	spill_load((*iter)->b, (*iter)->lvar, iter, bb, fn);
+	spill_load((*iter)->bbarg, (*iter)->lvar, iter, bb, fn);
+	spill_store((*iter)->d, (*iter)->lvar, iter, bb, fn);
+      } //for iter
+    } //for bb
+  }
+  
+  void graph_coloring_register_allocation_x86_64(LIR::ProgramPtr& prog){
     preprocess_x86_64(prog);
     for(auto& fn: prog->fns){
       auto list_reg = collect_reg(fn);
@@ -819,10 +964,14 @@ namespace Lunaria::RegAlloc {
       simplify();
       coalesce();
       select_spill();
-      select_color();
+      select_color(fn);
+      std::cerr << "fn: " << fn->name << std::endl;
       const int max_reg_pressure = assign_reg_number();
       fn->max_reg_pressure = max_reg_pressure-7 < 0 ? -1 : max_reg_pressure-7;
       prog->funcname_to_reg_pressure.insert(std::make_pair(fn->name, fn->max_reg_pressure));
+      emit_spill_code(fn);
     }
+    std::cerr << "gcra is done" << std::endl;
+    return;
   }
 } //namespace Lunaria::RegAlloc

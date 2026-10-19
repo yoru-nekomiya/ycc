@@ -9,7 +9,7 @@
 #include <utility>
 
 namespace Lunaria::RegAlloc {
-  void graph_coloring_register_allocation_x86_64(std::unique_ptr<LIR::Program>& prog);
+  void graph_coloring_register_allocation_x86_64(LIR::ProgramPtr& prog);
   
 }
 

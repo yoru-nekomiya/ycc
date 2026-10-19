@@ -255,7 +255,7 @@ void allocateRegister_x86_64(std::unique_ptr<LIR::Program>& prog){
       lvar->id = fn->localVars.size() + 1;
       reg->lvar = lvar;
       fn->localVars.insert(lvar);
-      std::cerr << "--- spilled register in function " << fn->name << std::endl;
+      //std::cerr << "--- spilled register in function " << fn->name << std::endl;
     } //for reg
 
     for(auto& bb: fn->bbs){

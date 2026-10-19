@@ -298,7 +298,10 @@ enum class LirKind {
 
   struct LirNode;
   using LirNodePtr = std::shared_ptr<LirNode>;
+  using ConstLirNodePtr = std::shared_ptr<const LirNode>;
+
   using BasicBlockPtr = std::shared_ptr<BasicBlock>;
+  using ConstBasicBlockPtr = std::shared_ptr<const BasicBlock>;
   
   struct BasicBlock {
     int label;
@@ -308,8 +311,8 @@ enum class LirKind {
     std::list<BasicBlockPtr> succ;
     LirNodePtr param;
     
-    bool is_start_node;
-    bool is_end_node;
+    bool is_start_node; //label -> -1
+    bool is_end_node;   //label -> -2
 
     BasicBlock(): label(next_label++), insts({}),
 		  pred({}), succ({}), param(nullptr),
@@ -333,6 +336,7 @@ enum class LirKind {
     bool spill;
     bool is_fixed_reg;
     int frn; //fixed register number
+    int offset; //used for spilled registers
     
     std::shared_ptr<Var> lvar;
     std::string name; //for global variable
@@ -350,14 +354,41 @@ enum class LirKind {
     LirNode(): opcode(LirKind::LIR_NULL), d(nullptr),
 	       a(nullptr), b(nullptr), imm(-1), scale(0),
 	       vn(-1), rn(-1), def(0), lastUse(0), spill(false),
-	       is_fixed_reg(false), frn(-1),
+	       is_fixed_reg(false), frn(-1), offset(0),
 	       lvar(nullptr), name(""),
 	       bb1(nullptr), bb2(nullptr), bbarg(nullptr),
 	       funcName(""), args({}),
 	       type_size(0), type_base_size(0)
     {}
     std::vector<LirNodePtr> Defs() const;
-    std::vector<LirNodePtr> Uses() const;    
+    std::vector<LirNodePtr> Uses() const;
+
+    LirNodePtr clone() const {
+      // 1. デフォルトのコピーコンストラクタで全フィールドを浅いコピー（値コピー）
+      auto new_node = std::make_shared<LirNode>(*this);
+      
+      // 2. オペランドとなる LirNodePtr を再帰的にディープコピー
+      if (this->d)     new_node->d     = this->d->clone();
+      if (this->a)     new_node->a     = this->a->clone();
+      if (this->b)     new_node->b     = this->b->clone();
+      if (this->bbarg) new_node->bbarg = this->bbarg->clone();
+      
+      // 3. 引数リスト (args) の各要素を再帰的にディープコピー
+      new_node->args.clear();
+      new_node->args.reserve(this->args.size());
+      for (const auto& arg : this->args) {
+        new_node->args.push_back(arg ? arg->clone() : nullptr);
+      }
+      
+      /* 
+       * ※以下のフィールドはステップ1のコピーのまま（参照共有・値保持）にします：
+       * - lvar (std::shared_ptr<Var>): 変数定義自体は同じものを指すため
+       * - bb1, bb2 (BasicBlockPtr): ブロック構造は共有するため
+       * - opcode, imm, vn, rn などの基本型
+       */
+      
+      return new_node;
+    }
   };
   
   struct Function {
@@ -369,6 +400,7 @@ enum class LirKind {
     BasicBlockPtr start_node;
     BasicBlockPtr end_node;
     int max_reg_pressure;
+    std::list<LirNodePtr> spilled_reg;
 
     std::list<BasicBlockPtr> get_topological_sort();
     std::list<BasicBlockPtr> get_reverse_topological_sort();
@@ -386,6 +418,7 @@ enum class LirKind {
 				    std::unordered_set<int>& mark);
   };
   using FunctionPtr = std::shared_ptr<Function>;
+  using ConstFunctionPtr = std::shared_ptr<const Function>;
 
   struct Program {
     std::list<FunctionPtr> fns;
@@ -393,11 +426,12 @@ enum class LirKind {
     std::unordered_map<std::string, int> funcname_to_reg_pressure;
   };
   using ProgramPtr = std::unique_ptr<Program>;
+  using ConstProgramPtr = std::unique_ptr<const Program>;
 
   LirNodePtr new_reg(const std::string& varName = "", int type_size = 0);
   std::unique_ptr<Program>
   generateLirNode(const std::unique_ptr<HIR::Program>&);
-  std::string print_lir(const LirNodePtr& i, bool is_cfg_mode);
+  std::string print_lir(const ConstLirNodePtr& i, bool is_cfg_mode);
   void dumpLIR(const std::unique_ptr<Program>& prog, const std::string& filename);
 
   namespace Optimizer {

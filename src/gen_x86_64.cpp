@@ -58,7 +58,7 @@ namespace Lunaria::CodeGen {
   }
   
 static void print_cmp(const std::string& cmp,
-		      const std::shared_ptr<LIR::LirNode>& lirNode){
+		      const LIR::ConstLirNodePtr& lirNode){
   //print instructions for LT, LE, EQ, NE
   const int d = lirNode->d ? lirNode->d->rn : 0;
   const int a = lirNode->a ? lirNode->a->rn : 0;
@@ -82,7 +82,7 @@ static void print_cmp(const std::string& cmp,
     return std::string("qword ptr");
   }
 
-  static void load(const LIR::LirNodePtr& lirNode){
+  static void load(const LIR::ConstLirNodePtr& lirNode){
     const int d = lirNode->d ? lirNode->d->rn : 0;
     const int b = lirNode->b ? lirNode->b->rn : 0;
     const int size = lirNode->type_size;
@@ -99,7 +99,8 @@ static void print_cmp(const std::string& cmp,
     }
   }
 
-  static void load_from_stack(const LIR::LirNodePtr& lirNode){
+  static void load_from_stack(const LIR::ConstLirNodePtr& lirNode){
+    assert(lirNode->d != nullptr);
     const int d = lirNode->d ? lirNode->d->rn : 0;
     const int size = lirNode->type_size;
     const int os = lirNode->lvar->offset;
@@ -116,7 +117,7 @@ static void print_cmp(const std::string& cmp,
     }
   }
   
-  static void load_from_label(const LIR::LirNodePtr& lirNode){
+  static void load_from_label(const LIR::ConstLirNodePtr& lirNode){
     const int d = lirNode->d ? lirNode->d->rn : 0;
     const int size = lirNode->type_size;
     const std::string label = lirNode->name;
@@ -133,7 +134,24 @@ static void print_cmp(const std::string& cmp,
     }
   }
 
-  static void truncate(const LIR::LirNodePtr& lirNode){
+  static void load_for_spill(const LIR::ConstLirNodePtr& lirNode){
+    const int d = lirNode->d ? lirNode->d->rn : 0;
+    const int size = lirNode->d->type_size;
+    const int os = lirNode->lvar ? lirNode->lvar->offset : lirNode->offset;
+    //signed extension
+    if(size == 1){
+      std::cout << std::format("  movsx {}, byte ptr [rbp-{}]\n", regs[d], os);
+    } else if(size == 2){
+      std::cout << std::format("  movsx {}, word ptr [rbp-{}]\n", regs[d], os);
+    } else if(size == 4){
+      std::cout << std::format("  movsxd {}, dword ptr [rbp-{}]\n", regs[d], os);
+    } else {
+      assert(size == 8);
+      std::cout << std::format("  mov {}, [rbp-{}]\n", regs[d], os);
+    }
+  }
+
+  static void truncate(const LIR::ConstLirNodePtr& lirNode){
     const int size = lirNode->type_size;
     const int d = lirNode->d ? lirNode->d->rn : 0;
     const int b = lirNode->b ? lirNode->b->rn : 0;
@@ -182,11 +200,13 @@ static void print_cmp(const std::string& cmp,
     }
   }
 
-static void gen(const LIR::LirNodePtr& lirNode){
+static void gen(const LIR::ConstLirNodePtr& lirNode){
   const int d = lirNode->d ? lirNode->d->rn : 0;
   const int a = lirNode->a ? lirNode->a->rn : 0;
   const int b = lirNode->b ? lirNode->b->rn : 0;
 
+  //std::cerr << "gen_x64 inst: " << LIR::print_lir(lirNode, false) << std::endl;
+  
   switch(lirNode->opcode){
   case LIR::LirKind::LIR_MOV:
     if(lirNode->d->is_fixed_reg){
@@ -324,6 +344,7 @@ static void gen(const LIR::LirNodePtr& lirNode){
     break;
   case LIR::LirKind::LIR_LOAD_SPILL:
     std::cout << std::format("  mov {}, [rbp-{}]\n", regs[d], lirNode->lvar->offset);
+    //load_for_spill(lirNode);
     break;
   case LIR::LirKind::LIR_LOAD_STACK:
     load_from_stack(lirNode);
@@ -339,9 +360,14 @@ static void gen(const LIR::LirNodePtr& lirNode){
       std::cout << std::format("  mov [{}], {}\n", regs[a], reg(b, lirNode->type_size));
     }
     break;
-  case LIR::LirKind::LIR_STORE_SPILL:
+  case LIR::LirKind::LIR_STORE_SPILL:{
     std::cout << std::format("  mov [rbp-{}], {}\n", lirNode->lvar->offset, regs[a]);
+    /*
+    const int os = lirNode->lvar ? lirNode->lvar->offset : lirNode->offset;
+    std::cout << std::format("  mov [rbp-{}], {}\n", os, reg(a, lirNode->a->type_size));
+    */
     break;
+  }
   case LIR::LirKind::LIR_STORE_ARG:    
     std::cout << std::format("  mov [rbp-{}], {}\n",
 			     lirNode->lvar->offset,
@@ -635,7 +661,13 @@ static void gen(const LIR::LirNodePtr& lirNode){
       offset += lvar->type->size;
       lvar->offset = offset;
     }
-
+    /*
+    for(auto& node: fn->spilled_reg){
+      offset = Lunaria::align_to(offset, node->type_size);
+      offset += node->type_size;
+      node->offset = offset;
+    }
+    */
     const int need_push = (fn->max_reg_pressure-2 < 0) ? 0 : fn->max_reg_pressure-1;
     
     //16 byte alignment

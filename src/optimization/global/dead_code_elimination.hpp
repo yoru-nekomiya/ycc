@@ -6,7 +6,7 @@
 #include "../../util.hpp"
 
 namespace Lunaria::LIR::Optimizer {
-  bool dead_code_elimination(FunctionPtr& fn);
+  bool dead_code_elimination(const FunctionPtr& fn);
 }
 
 #endif

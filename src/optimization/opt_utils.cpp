@@ -3,7 +3,7 @@
 namespace Lunaria::LIR::Optimizer {
   static std::unordered_set<int> visited_bb;
   
-  static void cleanCFGs(std::unique_ptr<Program>& prog){
+  static void cleanCFGs(const ProgramPtr& prog){
     visited_bb.clear();
     for(auto& fn: prog->fns){
       fn->start_node = nullptr;
@@ -15,7 +15,7 @@ namespace Lunaria::LIR::Optimizer {
     } //for fn
   }
 
-  static void add_edges(BasicBlockPtr& bb){
+  static void add_edges(const BasicBlockPtr& bb){
     if(bb->insts.empty()) return;
     if(!bb->succ.empty()) return;
     if(visited_bb.contains(bb->label)) return;
@@ -36,7 +36,7 @@ namespace Lunaria::LIR::Optimizer {
     return;
   }
   
-  void constructCFGs(std::unique_ptr<Program>& prog){
+  void constructCFGs(const ProgramPtr& prog){
     //This function constructs a Control Flow Graph (CFG) of "fn" in "prog".
     //While constructing it,
     //this function adds the unique start node "s" and end node "e".
@@ -101,7 +101,7 @@ namespace Lunaria::LIR::Optimizer {
     return out;
   }
 
-  void printCFGs(std::unique_ptr<Program>& prog,
+  void printCFGs(const ProgramPtr& prog,
 		 const std::string& filename){
     for(const auto& fn: prog->fns){      
       const std::string dotfile = get_dot_path(filename, fn->name);

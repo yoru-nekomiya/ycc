@@ -1,6 +1,7 @@
 #include "opt_utils.hpp"
 #include "../lunaria.hpp"
 #include "global/break_critical_edge.hpp"
+#include "global/lazy_code_motion.hpp"
 
 namespace Lunaria::LIR::Optimizer {
   void optimize(ProgramPtr& prog,
@@ -8,7 +9,7 @@ namespace Lunaria::LIR::Optimizer {
 		bool opt,
 		bool emit_cfg){
     bool optimized = false;
-    do {      
+    do {
       optimized = false;
       bool local_optimized = false;
       bool global_optimized = false;      
@@ -36,9 +37,15 @@ namespace Lunaria::LIR::Optimizer {
 	    global_optimized = global_optimized || optimize_fn(fn);
 	  } while(global_optimized && (optimized = true));	  
 	} //for fn
-      } //if opt      
+      } //if opt
     } while(optimized);
-    
+
+    if(opt){
+      for(auto& fn: prog->fns){
+	lazy_code_motion(fn);
+	lazy_code_motion(fn);
+      }
+    }
     constructCFGs(prog);
     if(emit_cfg) printCFGs(prog, filename);
   }

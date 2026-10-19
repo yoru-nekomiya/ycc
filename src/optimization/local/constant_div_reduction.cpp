@@ -7,10 +7,10 @@ namespace Lunaria::LIR::Optimizer {
     bool use_add;   // Add-Shift is necessary or not
   };
   
-  static void convert_div_and_rem_to_shift(LirNodePtr& x,
+  static void convert_div_and_rem_to_shift(const LirNodePtr& x,
 					   int64_t c,
 					   std::list<LirNodePtr>::iterator& iter,
-					   BasicBlockPtr& bb){
+					   const BasicBlockPtr& bb){
     //d = x / c
     //-->
     //k = log2(|c|)
@@ -142,7 +142,7 @@ namespace Lunaria::LIR::Optimizer {
   }
 
   static void reduce_div_using_magic(std::list<LirNodePtr>::iterator& iter,
-				     BasicBlockPtr& bb){
+				     const BasicBlockPtr& bb){
     //inst is a division "x = n / d" where d is constant
     auto inst = *iter;
 
@@ -219,7 +219,7 @@ namespace Lunaria::LIR::Optimizer {
   }
 
   static void reduce_rem_to_div(std::list<LirNodePtr>::iterator& iter,
-				BasicBlockPtr& bb){
+				const BasicBlockPtr& bb){
     //inst is a remainder "n % d" where d is constant
     auto inst = *iter;
 
@@ -250,7 +250,7 @@ namespace Lunaria::LIR::Optimizer {
   }
   
   bool reduce_div_and_rem(std::list<LirNodePtr>::iterator& iter,
-			  BasicBlockPtr& bb){
+			  const BasicBlockPtr& bb){
     auto inst = *iter;
     bool changed = false;
     if(!is_imm(inst->a) && is_imm(inst->b)){

@@ -6,8 +6,7 @@
 #include "../../util.hpp"
 
 namespace Lunaria::LIR::Optimizer {
-  bool lazy_code_motion(FunctionPtr& fn);
-  void break_critical_edges(ProgramPtr& prog);
+  bool lazy_code_motion(const FunctionPtr& fn);
 }
 
 #endif

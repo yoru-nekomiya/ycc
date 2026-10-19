@@ -9,7 +9,7 @@
 namespace Lunaria::LIR::Optimizer {
   
 bool reduce_div_and_rem(std::list<LirNodePtr>::iterator& iter,
-			BasicBlockPtr& bb);
+			const BasicBlockPtr& bb);
 
 }
 #endif

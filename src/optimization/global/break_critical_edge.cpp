@@ -1,10 +1,10 @@
 #include "break_critical_edge.hpp"
 
 namespace Lunaria::LIR::Optimizer {
-  static void insert_bb_on_edge(BasicBlockPtr& bb,
-				BasicBlockPtr& pred,
-				BasicBlockPtr& succ,
-				FunctionPtr& fn){
+  static void insert_bb_on_edge(const BasicBlockPtr& bb,
+				const BasicBlockPtr& pred,
+				const BasicBlockPtr& succ,
+				const FunctionPtr& fn){
     //Insert "bb" on the edge (pred -> succ)
     //reconnect: pred -> bb -> succ
     auto& last_pred = pred->insts.back();
@@ -29,7 +29,7 @@ namespace Lunaria::LIR::Optimizer {
     fn->bbs.push_back(bb);
   }
   
-  static void break_critical_edge(FunctionPtr& fn){
+  static void break_critical_edge(const FunctionPtr& fn){
     using EdgeVec = std::vector<std::pair<BasicBlockPtr, BasicBlockPtr>>;
     EdgeVec critical_edges;
 
@@ -55,7 +55,7 @@ namespace Lunaria::LIR::Optimizer {
     return;
   }
 
-  void break_critical_edges(ProgramPtr& prog){
+  void break_critical_edges(const ProgramPtr& prog){
     for(auto& fn: prog->fns){
       break_critical_edge(fn);
     }

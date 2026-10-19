@@ -5,7 +5,7 @@
 #include "../opt_utils.hpp"
 
 namespace Lunaria::LIR::Optimizer {
-  void break_critical_edges(ProgramPtr& prog);
+  void break_critical_edges(const ProgramPtr& prog);
 }
 
 #endif

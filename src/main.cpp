@@ -76,15 +76,22 @@ int main(int argc, char* argv[]){
     
     auto progLir = Lunaria::LIR::generateLirNode(progHir);
     Lunaria::LIR::Optimizer::optimize(progLir, config.input_file, config.opt, config.emit_cfg);
+    /*
+    if(config.emit_lir){
+      dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
+    }
+    */
     if(config.opt){
       Lunaria::RegAlloc::graph_coloring_register_allocation_x86_64(progLir);
     } else {
       Lunaria::RegAlloc::allocateRegister_x86_64(progLir);
     }
     Lunaria::CodeGen::gen_x86_64(progLir, config.opt);
+    
     if(config.emit_lir){
       dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
     }
+    
   } catch(const std::exception& e){
     std::cerr << e.what() << std::endl;
     return 1;
