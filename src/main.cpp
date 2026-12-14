@@ -1,6 +1,7 @@
 //#include "slcc.hpp"
 #include "lunaria.hpp"
-#include "optimization/graph_coloring_reg_alloc.hpp"
+#include "lir_optimization/graph_coloring_reg_alloc.hpp"
+#include "lir_optimization/opt_utils.hpp"
 
 struct Config {
   bool opt = false;
@@ -73,8 +74,18 @@ int main(int argc, char* argv[]){
     Selene::Tokenizer::tokenize(input);
     auto prog = Selene::Parser::program();
     auto progHir = Lunaria::HIR::generateHirNode(prog);
+    Lunaria::HIR::Optimizer::optimize(progHir, config.opt);
     
     auto progLir = Lunaria::LIR::generateLirNode(progHir);
+    /*
+    if(config.emit_lir){
+      dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
+    }
+    if(config.emit_cfg){
+      Lunaria::LIR::Optimizer::constructCFGs(progLir);
+      Lunaria::LIR::Optimizer::printCFGs(progLir, config.input_file);
+    }
+    */
     Lunaria::LIR::Optimizer::optimize(progLir, config.input_file, config.opt, config.emit_cfg);
     /*
     if(config.emit_lir){
@@ -87,11 +98,11 @@ int main(int argc, char* argv[]){
       Lunaria::RegAlloc::allocateRegister_x86_64(progLir);
     }
     Lunaria::CodeGen::gen_x86_64(progLir, config.opt);
-    
+    /*
     if(config.emit_lir){
       dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
     }
-    
+    */
   } catch(const std::exception& e){
     std::cerr << e.what() << std::endl;
     return 1;

@@ -38,41 +38,63 @@ namespace Lunaria {
   };
 
   struct Type;
+  using TypePtr = std::shared_ptr<Type>;
+  //TypePtr Type::clone() const;
+  struct Member;
+  using MemberPtr = std::shared_ptr<Member>;
+  
   struct Member{
-    std::shared_ptr<Type> type;
+    TypePtr type;
     std::string name;
     int offset;
+
+    MemberPtr clone() const {
+      auto new_node = std::make_shared<Member>(*this);
+      //if(this->type) new_node->type = this->type->clone();
+      return new_node;
+    }
   };
 
   struct Type {
     TypeKind kind;
-    std::shared_ptr<Type> base;
+    TypePtr base;
     int size;
     int align;
     int array_size;
     bool is_incomplete; //whether index is omitted
-    std::list<std::shared_ptr<Member>> member; //struct
+    std::list<MemberPtr> member; //struct
     
     Type(){}
     Type(TypeKind k, int sz, int al)
       : kind(k), base(nullptr), size(sz), align(al),
 	array_size(0), is_incomplete(false){}
-    Type(TypeKind k, const std::shared_ptr<Type>& bs, int sz, int al)
+    Type(TypeKind k, const TypePtr& bs, int sz, int al)
       : kind(k), base(bs), size(sz), align(al),
 	array_size(0), is_incomplete(false){}
+
+    TypePtr clone() const {
+      auto new_node = std::make_shared<Type>(*this);
+      if(this->base) new_node->base = this->base->clone();
+
+      new_node->member.clear();
+      for(const auto& m: this->member){
+	new_node->member.push_back(m ? m->clone() : nullptr);
+      }
+      return new_node;
+    }
   };
 
-  extern std::shared_ptr<Type> int_type;
-  extern std::shared_ptr<Type> char_type;
-  extern std::shared_ptr<Type> short_type;
-  extern std::shared_ptr<Type> long_type;
-  extern std::shared_ptr<Type> void_type;
-  bool is_integer(const std::shared_ptr<Type>& type);
-  std::shared_ptr<Type> pointer_to(const std::shared_ptr<Type>&);
+  extern TypePtr int_type;
+  extern TypePtr char_type;
+  extern TypePtr short_type;
+  extern TypePtr long_type;
+  extern TypePtr void_type;
+  bool is_integer(const TypePtr& type);
+  TypePtr pointer_to(const TypePtr&);
   int align_to(int n, int align);
-  std::shared_ptr<Type> array_of(const std::shared_ptr<Type>&, int size);
-  std::shared_ptr<Type> struct_type();
-  
+  TypePtr array_of(const TypePtr&, int size);
+  TypePtr struct_type();
+
   struct Initializer {
     int size;
     long val;
@@ -87,33 +109,60 @@ namespace Lunaria {
     Initializer(const std::string& _label, long _addend)
       : size(0), val(0), label(_label), addend(_addend)
     {}
+    std::unique_ptr<Initializer> clone() const {
+      return std::make_unique<Initializer>(*this);
+    }
   };
+  using InitializerPtr = std::unique_ptr<Initializer>;
   
   struct Var {
     int id;
     std::string name;
     int offset; //for local variable
-    std::shared_ptr<Type> type;
+    TypePtr type;
     bool isLocal;
     bool isLiteral;
     std::string literal; //for global variable
-    std::vector<std::unique_ptr<Initializer>> initializer;
-    Var(const std::string& _name, const std::shared_ptr<Type>& _type, bool _isLocal)
+    std::vector<InitializerPtr> initializer;
+    Var(const std::string& _name, const TypePtr& _type, bool _isLocal)
       : id(0), name(_name), offset(0),
 	type(_type), isLocal(_isLocal), isLiteral(false),
 	literal(""), initializer()
     {}
+
+    Var(const Var& other){
+      if(other.type) this->type = other.type->clone();
+      this->initializer.clear();
+      this->initializer.reserve(other.initializer.size());
+      for(const auto& i: other.initializer){
+	this->initializer.push_back(i ? i->clone() : nullptr);
+      }
+    }
+
+    std::shared_ptr<Var> clone() const {
+      auto new_node = std::make_shared<Var>(*this);
+      if(this->type) new_node->type = this->type->clone();
+
+      new_node->initializer.clear();
+      new_node->initializer.reserve(this->initializer.size());
+      for(const auto& i: this->initializer){
+	new_node->initializer.push_back(i ? std::move(i->clone()) : nullptr);
+      }
+      
+      return new_node;
+    }
   };
+  using VarPtr = std::shared_ptr<Var>;
 
   struct VarSharedPtrHash {
-    size_t operator()(const std::shared_ptr<Var>& p) const {
+    size_t operator()(const VarPtr& p) const {
         if (!p) return 0; 
         return std::hash<int>{}(p->id);
     }
 };
   
   struct VarSharedPtrEqual {
-    bool operator()(const std::shared_ptr<Var>& a, const std::shared_ptr<Var>& b) const {
+    bool operator()(const VarPtr& a, const VarPtr& b) const {
         if (!a && !b) return true;
         if (!a || !b) return false;
         return a->id == b->id;
@@ -121,7 +170,7 @@ namespace Lunaria {
   };
 
   bool is_int32(int64_t v);
-  std::shared_ptr<Type> get_larger_type(const std::shared_ptr<Type>& t1, const std::shared_ptr<Type>& t2);
+  TypePtr get_larger_type(const TypePtr& t1, const TypePtr& t2);
 } //namespace Lunaria
 
 #include "slcc.hpp"
@@ -133,121 +182,189 @@ namespace Lunaria::LIR {
   }
 
 namespace Lunaria::HIR {
-enum class HirKind {
-  HIR_IMM,
-  HIR_ADD,
-  HIR_SUB,
-  HIR_MUL,
-  HIR_DIV,
-  HIR_REM,
-  HIR_LT, //<
-  HIR_LE, //<=
-  HIR_EQ, //==
-  HIR_NE, //!=
-  HIR_ASSIGN, //=
-  HIR_VAR, //local or global variable
-  HIR_RETURN,
-  HIR_IF, //if
-  HIR_WHILE, //while
-  HIR_DO_WHILE, //do-while
-  HIR_FOR, //for
-  HIR_BREAK, //break
-  HIR_CONTINUE, //continue
-  HIR_SWITCH, //switch
-  HIR_CASE, //case
-  HIR_DEFAULT, //default
-  HIR_BLOCK, //{}
-  HIR_FUNCALL, //function call
-  HIR_DEREF, //*
-  HIR_ADDR, //&
-  HIR_PTR_ADD,
-  HIR_PTR_SUB,
-  HIR_PTR_DIFF,
-  HIR_SUBSCRIPTED,
-  HIR_PRE_INC, //++i
-  HIR_PRE_DEC, //--i
-  HIR_POST_INC, //i++
-  HIR_POST_DEC, //i--
-  HIR_LOGOR, //||
-  HIR_LOGAND, //&&
-  HIR_NOT, //!
-  HIR_SHL, //<< logical
-  HIR_SHR, //>> logical
-  HIR_SAR, //>> arith
-  HIR_ADD_ASSIGN, //+=
-  HIR_SUB_ASSIGN, //-=
-  HIR_MUL_ASSIGN, //*=
-  HIR_DIV_ASSIGN, // /=
-  HIR_BITOR, //|
-  HIR_BITXOR, //^
-  HIR_BITAND, //&
-  HIR_BITNOT, //~
-  HIR_CONDITIONAL, //? :
-  HIR_MEMBER, //.
-  HIR_CAST,
-  HIR_NULL,
-};
+  enum class HirKind {
+    HIR_IMM,
+    HIR_ADD,
+    HIR_SUB,
+    HIR_MUL,
+    HIR_DIV,
+    HIR_REM,
+    HIR_LT, //<
+    HIR_LE, //<=
+    HIR_EQ, //==
+    HIR_NE, //!=
+    HIR_ASSIGN, //=
+    HIR_VAR, //local or global variable
+    HIR_RETURN,
+    HIR_IF, //if
+    HIR_WHILE, //while
+    HIR_DO_WHILE, //do-while
+    HIR_FOR, //for
+    HIR_BREAK, //break
+    HIR_CONTINUE, //continue
+    HIR_SWITCH, //switch
+    HIR_CASE, //case
+    HIR_DEFAULT, //default
+    HIR_BLOCK, //{}
+    HIR_FUNCALL, //function call
+    HIR_DEREF, //*
+    HIR_ADDR, //&
+    HIR_PTR_ADD,
+    HIR_PTR_SUB,
+    HIR_PTR_DIFF,
+    HIR_SUBSCRIPTED,
+    HIR_PRE_INC, //++i
+    HIR_PRE_DEC, //--i
+    HIR_POST_INC, //i++
+    HIR_POST_DEC, //i--
+    HIR_LOGOR, //||
+    HIR_LOGAND, //&&
+    HIR_NOT, //!
+    HIR_SHL, //<< logical
+    HIR_SHR, //>> logical
+    HIR_SAR, //>> arith
+    HIR_ADD_ASSIGN, //+=
+    HIR_SUB_ASSIGN, //-=
+    HIR_MUL_ASSIGN, //*=
+    HIR_DIV_ASSIGN, // /=
+    HIR_BITOR, //|
+    HIR_BITXOR, //^
+    HIR_BITAND, //&
+    HIR_BITNOT, //~
+    HIR_CONDITIONAL, //? :
+    HIR_MEMBER, //.
+    HIR_CAST,
+    HIR_NULL,
+  };
+
+  struct HirNode;
+  using HirNodePtr = std::shared_ptr<HirNode>;
+  struct Function;
+  using FunctionPtr = std::unique_ptr<Function>;
+  struct Program;
+  using ProgramPtr = std::unique_ptr<Program>;
   
-struct HirNode {
-  HirKind kind;
-  std::shared_ptr<HirNode> lhs;
-  std::shared_ptr<HirNode> rhs;
-  long long val;
+  struct HirNode {
+    HirKind kind;
+    HirNodePtr lhs;
+    HirNodePtr rhs;
+    long long val;
+    
+    VarPtr var;
+    
+    HirNodePtr cond; //if,while,for
+    HirNodePtr then; //if,while,for
+    HirNodePtr els; //if
+    HirNodePtr init; //for
+    HirNodePtr inc; //for
+    
+    //break and continue
+    //HirNodePtr target; 
+    std::shared_ptr<LIR::BasicBlock> _break;
+    std::shared_ptr<LIR::BasicBlock> _continue;
+    int ast_id;               //used for break, continue, and switch
+    int target_ast_id;        //used for break and continue
+    //int target_switch_ast_id; //used for switch
+    
+    std::vector<HirNodePtr> cases;
+    HirNodePtr _default;
+    std::shared_ptr<LIR::BasicBlock> _case_bb;
+    
+    std::list<HirNodePtr> body;
+    
+    std::string funcName; //function name
+    std::list<HirNodePtr> args;
+    
+    TypePtr type;
+    MemberPtr member;
 
-  std::shared_ptr<Var> var;
+    HirNode(): kind(HirKind::HIR_NULL),
+	       lhs(nullptr), rhs(nullptr), val(-1),
+	       var(nullptr),
+	       cond(nullptr), then(nullptr), els(nullptr),
+	       init(nullptr), inc(nullptr),
+	       /*target(nullptr),*/ _break(nullptr), _continue(nullptr),
+	       ast_id(-1), target_ast_id(-1), /*target_switch_ast_id(-1),*/
+	       cases({}), _default(nullptr), _case_bb(nullptr),
+	       body({}),
+	       funcName(""), args({}),
+	       type(nullptr), member(nullptr)
+    {}
 
-  std::shared_ptr<HirNode> cond; //if,while,for
-  std::shared_ptr<HirNode> then; //if,while,for
-  std::shared_ptr<HirNode> els; //if
-  std::shared_ptr<HirNode> init; //for
-  std::shared_ptr<HirNode> inc; //for
+    HirNodePtr clone() const {
+      auto new_node = std::make_shared<HirNode>(*this);
 
-  //break and continue
-  std::shared_ptr<HirNode> target; 
-  std::shared_ptr<LIR::BasicBlock> _break;
-  std::shared_ptr<LIR::BasicBlock> _continue;
+      if(this->lhs)    new_node->lhs    = this->lhs->clone();
+      if(this->rhs)    new_node->rhs    = this->rhs->clone();
+      if(this->var)    new_node->var    = this->var->clone();
+      if(this->cond)   new_node->cond   = this->cond->clone();
+      if(this->then)   new_node->then   = this->then->clone();
+      if(this->els)    new_node->els    = this->els->clone();
+      if(this->init)   new_node->init   = this->init->clone();
+      if(this->inc)    new_node->inc    = this->inc->clone();
+      //if(this->target) new_node->target = this->target->clone();
+      //if(this->_break) new_node->_break = this->_break->clone();
+      //if(this->_continue) new_node->_continue = this->_continue->clone();
+      
+      new_node->cases.clear();
+      new_node->cases.reserve(this->cases.size());
+      for(const auto& c: this->cases){
+	new_node->cases.push_back(c ? c->clone() : nullptr);
+      }
 
-  std::vector<std::shared_ptr<HirNode>> cases;
-  std::shared_ptr<HirNode> _default;
-  std::shared_ptr<LIR::BasicBlock> _case_bb;
+      if(this->_default) new_node->_default = this->_default->clone();
+      //if(this->_case_bb) new_node->_case_bb = this->_case_bb->clone();
+      
+      new_node->body.clear();
+      for(const auto& b: this->body){
+	new_node->body.push_back(b ? b->clone() : nullptr);
+      }
 
-  std::list<std::shared_ptr<HirNode>> body;
+      new_node->args.clear();
+      for(const auto& arg: this->args){
+	new_node->args.push_back(arg ? arg->clone() : nullptr);	
+      }
 
-  std::string funcName; //function name
-  std::list<std::shared_ptr<HirNode>> args;
+      if(this->type) new_node->type = this->type->clone();
+      if(this->member) new_node->member = this->member->clone();
 
-  std::shared_ptr<Type> type;
+      return new_node;
+    }
+  };
 
-  std::shared_ptr<Member> member;
-};
-
+  inline std::unordered_map<int, HirNodePtr> map_astID2hirNode = {};
+  
   struct Function {
     std::string name;
     std::list<std::shared_ptr<Var>> params;
-    std::list<std::shared_ptr<HirNode>> body;
+    std::list<HirNodePtr> body;
     //std::unordered_map<std::string, std::shared_ptr<Lunaria::Var>> localVars;
     std::unordered_set<std::shared_ptr<Var>, VarSharedPtrHash, VarSharedPtrEqual> localVars;
   };
 
   struct Program {
-    std::list<std::unique_ptr<Function>> fns;
+    std::list<FunctionPtr> fns;
     //std::unordered_map<std::string, std::shared_ptr<Lunaria::Var>> globalVars;
     std::unordered_set<std::shared_ptr<Var>, VarSharedPtrHash, VarSharedPtrEqual> globalVars;
   };
 
-  std::shared_ptr<HirNode> new_node(HirKind kind, int ast_id = -1);
-  std::shared_ptr<HirNode> new_binary(HirKind kind,
-				      std::shared_ptr<HirNode>& lhs,
-				      std::shared_ptr<HirNode>& rhs);
-  std::shared_ptr<HirNode> new_num(long long i);
-  std::shared_ptr<HirNode> new_var_node(const std::shared_ptr<Lunaria::Var>& var);
-  std::shared_ptr<HirNode> new_add(std::shared_ptr<HirNode>& lhs,
-				   std::shared_ptr<HirNode>& rhs);
-  std::shared_ptr<HirNode> new_sub(std::shared_ptr<HirNode>& lhs,
-				   std::shared_ptr<HirNode>& rhs);
-std::unique_ptr<Program>
-generateHirNode(const std::unique_ptr<Selene::Parser::Program>&);
-  void add_type(std::shared_ptr<HirNode>& node);
+  HirNodePtr new_node(HirKind kind, int ast_id = -1);
+  HirNodePtr new_binary(HirKind kind,
+			HirNodePtr& lhs,
+			HirNodePtr& rhs);
+  HirNodePtr new_num(long long i);
+  HirNodePtr new_var_node(const std::shared_ptr<Lunaria::Var>& var);
+  HirNodePtr new_add(HirNodePtr& lhs,
+		     HirNodePtr& rhs);
+  HirNodePtr new_sub(HirNodePtr& lhs,
+		     HirNodePtr& rhs);
+  ProgramPtr generateHirNode(const std::unique_ptr<Selene::Parser::Program>&);
+  void add_type(HirNodePtr& node);
+
+  namespace Optimizer {
+    void optimize(ProgramPtr& prog, bool opt);
+  } //namespace Optimizer
+  
 } //namespace Lunaria::HIR
 //---------------------------
 //LIR
@@ -318,6 +435,8 @@ enum class LirKind {
 		  pred({}), succ({}), param(nullptr),
 		  is_start_node(false), is_end_node(false)
     {}
+
+    BasicBlockPtr clone() const;
   };
   
   struct LirNode {
@@ -368,20 +487,20 @@ enum class LirKind {
       auto new_node = std::make_shared<LirNode>(*this);
       
       // 2. オペランドとなる LirNodePtr を再帰的にディープコピー
-      if (this->d)     new_node->d     = this->d->clone();
-      if (this->a)     new_node->a     = this->a->clone();
-      if (this->b)     new_node->b     = this->b->clone();
-      if (this->bbarg) new_node->bbarg = this->bbarg->clone();
+      if(this->d)     new_node->d     = this->d->clone();
+      if(this->a)     new_node->a     = this->a->clone();
+      if(this->b)     new_node->b     = this->b->clone();
+      if(this->bbarg) new_node->bbarg = this->bbarg->clone();
       
       // 3. 引数リスト (args) の各要素を再帰的にディープコピー
       new_node->args.clear();
       new_node->args.reserve(this->args.size());
-      for (const auto& arg : this->args) {
+      for(const auto& arg : this->args){
         new_node->args.push_back(arg ? arg->clone() : nullptr);
       }
       
       /* 
-       * ※以下のフィールドはステップ1のコピーのまま（参照共有・値保持）にします：
+       * ※以下のフィールドはステップ1のコピーのまま（参照共有・値保持）にする：
        * - lvar (std::shared_ptr<Var>): 変数定義自体は同じものを指すため
        * - bb1, bb2 (BasicBlockPtr): ブロック構造は共有するため
        * - opcode, imm, vn, rn などの基本型
@@ -390,6 +509,28 @@ enum class LirKind {
       return new_node;
     }
   };
+
+  inline BasicBlockPtr BasicBlock::clone() const {
+    auto new_node = std::make_shared<BasicBlock>(*this);
+    
+    new_node->insts.clear();
+    for(const auto& i: this->insts){
+      new_node->insts.push_back(i ? i->clone() : nullptr);
+    }
+    
+    new_node->pred.clear();
+    for(const auto& p: this->pred){
+      new_node->pred.push_back(p ? p->clone() : nullptr);
+    }
+    
+    new_node->succ.clear();
+    for(const auto& s: this->succ){
+      new_node->succ.push_back(s ? s->clone() : nullptr);
+    }
+    
+    if(this->param) new_node->param = this->param->clone();
+    return new_node;
+  }
   
   struct Function {
     std::string name;
@@ -432,10 +573,10 @@ enum class LirKind {
   std::unique_ptr<Program>
   generateLirNode(const std::unique_ptr<HIR::Program>&);
   std::string print_lir(const ConstLirNodePtr& i, bool is_cfg_mode);
-  void dumpLIR(const std::unique_ptr<Program>& prog, const std::string& filename);
+  void dumpLIR(const ProgramPtr& prog, const std::string& filename);
 
   namespace Optimizer {
-    void optimize(std::unique_ptr<Program>& prog,
+    void optimize(ProgramPtr& prog,
 		  const std::string& filename,
 		  bool opt,
 		  bool emit_cfg);

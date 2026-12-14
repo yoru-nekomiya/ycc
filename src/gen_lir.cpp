@@ -462,16 +462,22 @@ gen_expr_lir(const std::shared_ptr<HIR::HirNode>& hirNode){
     return nullptr;
   }
   case HIR::HirKind::HIR_BREAK: {
-    assert(hirNode->target != nullptr);
-    assert(hirNode->target->_break != nullptr);
-    jmp(hirNode->target->_break);
+    assert(hirNode->target_ast_id != -1);
+    assert(HIR::map_astID2hirNode.contains(hirNode->target_ast_id));
+    const auto target = HIR::map_astID2hirNode[hirNode->target_ast_id];
+    assert(/*hirNode->*/target != nullptr);
+    assert(/*hirNode->*/target->_break != nullptr);
+    jmp(/*hirNode->*/target->_break);
     outBB = new_bb();
     return nullptr;
   }
   case HIR::HirKind::HIR_CONTINUE: {
-    assert(hirNode->target != nullptr);
-    assert(hirNode->target->_break != nullptr);
-    jmp(hirNode->target->_continue);
+    assert(hirNode->target_ast_id != -1);
+    assert(HIR::map_astID2hirNode.contains(hirNode->target_ast_id));
+    const auto target = HIR::map_astID2hirNode[hirNode->target_ast_id];
+    assert(/*hirNode->*/target != nullptr);
+    assert(/*hirNode->*/target->_break != nullptr);
+    jmp(/*hirNode->*/target->_continue);
     outBB = new_bb();
     return nullptr;
   }
@@ -485,7 +491,7 @@ gen_expr_lir(const std::shared_ptr<HIR::HirNode>& hirNode){
       auto next = new_bb();
       auto reg = new_reg("", 4);
       const auto imm = new_imm(_case->val);
-      emit_lir(Lunaria::LIR::LirKind::LIR_EQ, reg, cond, imm);
+      emit_lir(LirKind::LIR_EQ, reg, cond, imm);
       br(reg, _case->_case_bb, next);
       outBB = next;
     }
@@ -510,6 +516,7 @@ gen_expr_lir(const std::shared_ptr<HIR::HirNode>& hirNode){
   }
   case HIR::HirKind::HIR_CASE:
   case HIR::HirKind::HIR_DEFAULT: {
+    assert(hirNode->_case_bb != nullptr);
     jmp(hirNode->_case_bb);
     outBB = hirNode->_case_bb;
     for(const auto& n: hirNode->body){
@@ -518,10 +525,11 @@ gen_expr_lir(const std::shared_ptr<HIR::HirNode>& hirNode){
     return nullptr;
   }
   case HIR::HirKind::HIR_BLOCK: {
+    LirNodePtr r = nullptr;
     for(const auto& n: hirNode->body){
-      gen_expr_lir(n);
+      r = gen_expr_lir(n);
     }
-    return nullptr;
+    return r/*nullptr*/;
   }
   case HIR::HirKind::HIR_FUNCALL: {
     std::vector<LirNodePtr> args;

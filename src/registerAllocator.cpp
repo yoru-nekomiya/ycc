@@ -1,7 +1,7 @@
 //#include "slcc.hpp"
 #include "lunaria.hpp"
 #include "util.hpp"
-#include "optimization/opt_utils.hpp"
+#include "lir_optimization/opt_utils.hpp"
 
 namespace Lunaria::RegAlloc {
   const int num_reg = 7; //"r10", "r11", "rbx", "r12", "r13", "r14", "r15"
