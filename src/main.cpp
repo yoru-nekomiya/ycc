@@ -98,11 +98,11 @@ int main(int argc, char* argv[]){
       Lunaria::RegAlloc::allocateRegister_x86_64(progLir);
     }
     Lunaria::CodeGen::gen_x86_64(progLir, config.opt);
-    /*
+    
     if(config.emit_lir){
       dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
     }
-    */
+    
   } catch(const std::exception& e){
     std::cerr << e.what() << std::endl;
     return 1;
