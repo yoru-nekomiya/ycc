@@ -6,6 +6,8 @@ int main(){
   x = 0;
   int i;
   i = 0;
+  int k;
+  k = 0;
   
   while(i < 5){
     x = x+i;
@@ -21,8 +23,17 @@ int main(){
   }
   assert(1, x, "x, break in while");
   assert(0, i, "i, break in while");
+
+  x = 0; i = 0;
+  while(x < 3){
+    while(i < 5){
+      k++; i++;
+    }
+    x++; i = 0;
+  }
+  assert(15, k, "k, in 2-nested while");
   
-  x = 0;
+  x = 0; i = 0;
   while(x < 3){
     while(1){
       x++;

@@ -14,7 +14,7 @@ build/%.o: src/%.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 test: $(TARGET)
-	sh run_tests.sh
+	sh run_tests.sh $(filter-out $@,$(MAKECMDGOALS))
 
 bench: $(TARGET)
 	sh run_bench.sh $(filter-out $@,$(MAKECMDGOALS))

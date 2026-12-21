@@ -30,7 +30,7 @@ void void_test2(){
 int main(){
   assert(10, return_10(), "return_10()");
   assert(5, add(2,3), "add(2,3)");
-  assert(21, add_6(1,2,3,4,5,6));
+  assert(21, add_6(1,2,3,4,5,6), "add_6(1,2,3,4,5,6)");
 
   g=0;
   assert(0, g, "before void_test()");

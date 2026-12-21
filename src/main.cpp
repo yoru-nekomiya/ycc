@@ -28,6 +28,13 @@ replace_file_extension(const std::string& input_path,
   return p.string();
 }
 
+static std::string
+append_suffix_to_stem(const std::filesystem::path& path, std::string_view suffix) {
+    std::filesystem::path out = path;
+    out.replace_filename(path.stem().string() + std::string(suffix) + path.extension().string());
+    return out.string();
+}
+
 static void print_usage(const std::string& cc){
   std::cerr << "Usage: " << cc << " [options] <input_file>\n"
 	    << "Options:\n"
@@ -77,16 +84,16 @@ int main(int argc, char* argv[]){
     Lunaria::HIR::Optimizer::optimize(progHir, config.opt);
     
     auto progLir = Lunaria::LIR::generateLirNode(progHir);
-    /*
+    
     if(config.emit_lir){
-      dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
+      dumpLIR(progLir, replace_file_extension(append_suffix_to_stem(config.input_file,"_noopt"), "lir"));
     }
     if(config.emit_cfg){
       Lunaria::LIR::Optimizer::constructCFGs(progLir);
-      Lunaria::LIR::Optimizer::printCFGs(progLir, config.input_file);
+      Lunaria::LIR::Optimizer::printCFGs(progLir, append_suffix_to_stem(config.input_file,"_noopt"));
     }
-    */
-    Lunaria::LIR::Optimizer::optimize(progLir, config.input_file, config.opt, config.emit_cfg);
+    
+    Lunaria::LIR::Optimizer::optimize(progLir, append_suffix_to_stem(config.input_file,"_opt"), config.opt, config.emit_cfg);
     /*
     if(config.emit_lir){
       dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
@@ -100,7 +107,7 @@ int main(int argc, char* argv[]){
     Lunaria::CodeGen::gen_x86_64(progLir, config.opt);
     
     if(config.emit_lir){
-      dumpLIR(progLir, replace_file_extension(config.input_file, "lir"));
+      dumpLIR(progLir, replace_file_extension(append_suffix_to_stem(config.input_file,"_opt"), "lir"));
     }
     
   } catch(const std::exception& e){

@@ -884,6 +884,11 @@ namespace Lunaria::RegAlloc {
 	spill_load((*iter)->a, (*iter)->lvar, iter, bb, fn);
 	spill_load((*iter)->b, (*iter)->lvar, iter, bb, fn);
 	spill_load((*iter)->bbarg, (*iter)->lvar, iter, bb, fn);
+	if((*iter)->opcode == LIR::LirKind::LIR_FUNCALL){
+	  for(int i = 0; i < (*iter)->args.size(); i++){
+	    spill_load((*iter)->args[i], (*iter)->lvar, iter, bb, fn);
+	  }
+	}
 	spill_store((*iter)->d, (*iter)->lvar, iter, bb, fn);
       } //for iter
     } //for bb

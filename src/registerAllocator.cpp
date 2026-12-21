@@ -216,6 +216,11 @@ static int allocate(std::list<std::shared_ptr<LIR::LirNode>>& listReg){
       spill_load(insts, inst->a);
       spill_load(insts, inst->b);
       spill_load(insts, inst->bbarg);
+      if(inst->opcode == LIR::LirKind::LIR_FUNCALL){
+	for(int i = 0; i < inst->args.size(); i++){
+	  spill_load(insts, inst->args[i]);
+	}
+      }
       insts.push_back(inst);
       spill_store(insts, inst);
     } //for inst
