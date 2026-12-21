@@ -46,47 +46,18 @@ namespace Lunaria::LIR::Optimizer {
     using U = std::make_unsigned_t<T>;
     return std::countr_zero(static_cast<U>(n));
   }
-
-  struct BasicBlockSharedPtrHash {      
-    size_t operator()(const BasicBlockPtr& p) const { 
-      return std::hash<BasicBlock*>()(p.get());    
-    }
-  };
-
+  
   struct LirSharedPtrHash {
     size_t operator()(const LirNodePtr& p) const {
-      //return std::hash<LirNode*>()(p.get());
       return std::hash<int>()(p->vn);
     }
   };
 
-  struct LirRhsEqual {
-    bool operator()(const ConstLirNodePtr& lhs,
-		    const ConstLirNodePtr& rhs) const {
-      if (!lhs || !rhs) return lhs == rhs;
-      if (lhs->opcode != rhs->opcode) return false;
-
-      if(is_binary_opcode(lhs->opcode)){
-	//return (lhs->a == rhs->a) && (lhs->b == rhs->b);
-	return (lhs->a->vn == rhs->a->vn) && (lhs->b->vn == rhs->b->vn);
-      }
-      
-      switch (lhs->opcode) {
-	// ロード命令: メモリアドレス(b) と アクセスバイト数を比較
-      case LirKind::LIR_LOAD:
-	//return (lhs->b == rhs->b) && (lhs->type_size == rhs->type_size);
-	return (lhs->b->vn == rhs->b->vn) && (lhs->type_size == rhs->type_size);
-      case LirKind::LIR_LOAD_STACK:
-	return (lhs->type_size == rhs->type_size) && (lhs->lvar->offset == rhs->lvar->offset);
-	
-	// キャスト命令: 変換元(b) と 変換後の型サイズを比較
-      case LirKind::LIR_CAST:
-	//return (lhs->b == rhs->b) && (lhs->type_size == rhs->type_size);
-	return (lhs->b->vn == rhs->b->vn) && (lhs->type_size == rhs->type_size);
-	
-      default:	
-	return lhs == rhs;
-      }
+  struct LirSharedPtrEqual {
+    bool operator()(const LIR::LirNodePtr& lhs, const LIR::LirNodePtr& rhs) const {
+      if (lhs == rhs) return true;       // アドレスが同じ（または共にnullptr）なら当然等しい
+      if (!lhs || !rhs) return false;    // 片方だけ nullptr なら等しくない
+      return lhs->vn == rhs->vn;         // vn の値を比較
     }
   };
 
@@ -120,6 +91,36 @@ namespace Lunaria::LIR::Optimizer {
 	break;
       }
       return h;
+    }
+  };
+
+  struct LirRhsEqual {
+    bool operator()(const ConstLirNodePtr& lhs,
+		    const ConstLirNodePtr& rhs) const {
+      if (!lhs || !rhs) return lhs == rhs;
+      if (lhs->opcode != rhs->opcode) return false;
+
+      if(is_binary_opcode(lhs->opcode)){
+	//return (lhs->a == rhs->a) && (lhs->b == rhs->b);
+	return (lhs->a->vn == rhs->a->vn) && (lhs->b->vn == rhs->b->vn);
+      }
+      
+      switch (lhs->opcode) {
+	// ロード命令: メモリアドレス(b) と アクセスバイト数を比較
+      case LirKind::LIR_LOAD:
+	//return (lhs->b == rhs->b) && (lhs->type_size == rhs->type_size);
+	return (lhs->b->vn == rhs->b->vn) && (lhs->type_size == rhs->type_size);
+      case LirKind::LIR_LOAD_STACK:
+	return (lhs->type_size == rhs->type_size) && (lhs->lvar->offset == rhs->lvar->offset);
+	
+	// キャスト命令: 変換元(b) と 変換後の型サイズを比較
+      case LirKind::LIR_CAST:
+	//return (lhs->b == rhs->b) && (lhs->type_size == rhs->type_size);
+	return (lhs->b->vn == rhs->b->vn) && (lhs->type_size == rhs->type_size);
+	
+      default:	
+	return lhs == rhs;
+      }
     }
   };
 

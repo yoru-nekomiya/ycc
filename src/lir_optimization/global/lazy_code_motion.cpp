@@ -1,15 +1,7 @@
 #include "lazy_code_motion.hpp"
-/*
-namespace Lunaria::LIR {
-  struct BasicBlockSharedPtrHash {      
-   size_t operator()(const BasicBlockPtr& p) const { 
-     return std::hash<BasicBlock*>()(p.get());    
-   }
-  };
-} //namespace Lunaria::LIR
-*/
+
 namespace Lunaria::LIR::Optimizer {
-  using WorkSet = std::unordered_set<BasicBlockPtr, BasicBlockSharedPtrHash>;
+  using WorkSet = std::unordered_set<BasicBlockPtr>;
   /*
   struct LirRhsEqual {
     bool operator()(const ConstLirNodePtr& lhs,
@@ -180,18 +172,7 @@ namespace Lunaria::LIR::Optimizer {
 	    const LirNodePtr temp = new_reg("", /*8*/inst->d->type_size);
 	    ExpressionInfo exp_info
 	      = {expr_id, inst, temp, {}};
-
-	    //d=a+b --> t=a+b; d=t;
-	    /*
-	    const auto d = inst->d;
-	    inst->d = temp;
-	    const auto mov_node = make_node(LirKind::LIR_MOV,
-					    d,
-					    nullptr,
-					    temp);
-	    iter = bb->insts.insert(++iter, mov_node);
-	    std::cerr << print_lir(mov_node, false) << " is inserted" << std::endl;
-	    */
+	    
 	    exp_info.occurrences.push_back(inst_loc);
 	    vec_exp_info.push_back(exp_info);
 	    expr_to_id.insert(std::make_pair(inst, expr_id));
@@ -485,13 +466,13 @@ namespace Lunaria::LIR::Optimizer {
 	p.XReplace = p.XComp * (p.XInsert + ~p.XLatest);
       } //for bb
     } //Insert and Replace
-    
+    /*
     for(const auto& bb: topo){
-	Predicate& p = Preds.at(bb->label);
-	std::cerr << "bb " << bb->label << ": \n";
-	p.dump();
+      Predicate& p = Preds.at(bb->label);
+      std::cerr << "bb " << bb->label << ": \n";
+      p.dump();
     }
-    
+    */
     return;
   }
 
@@ -512,7 +493,7 @@ namespace Lunaria::LIR::Optimizer {
     for(std::size_t i = 0; i < vec_exp_info.size(); i++){
       //Check if the code motion for the i-th expression is necessary or not.
       if(is_unnecessary_motion(i, fn)){
-	std::cerr << i << "-th code motion is unnecessary" << std::endl;
+	//std::cerr << i << "-th code motion is unnecessary" << std::endl;
 	continue;
       }
 
@@ -527,17 +508,7 @@ namespace Lunaria::LIR::Optimizer {
 	if(!inst_temp) inst_temp = inst;
 	const auto mov_node = make_node(LirKind::LIR_MOV,
 					d, nullptr, vec_exp_info[i].temp);
-	mov_node->lvar = d->lvar;
-	/*
-	  v100 <- load
-	  ---
-	  v567 <- load
-	  v100 <- v567
-	  ---
-	  v575 <- load
-	  v567 <- v575
-	  v100 <- v567
-	 */
+	mov_node->lvar = d->lvar;	
 	
 	inst_loc.it = inst_loc.bb->insts.insert(++inst_loc.it, mov_node);
 	std::cerr << "insert " << print_lir(*inst_loc.it, false) << " in bb " << inst_loc.bb->label << std::endl;
@@ -602,7 +573,7 @@ namespace Lunaria::LIR::Optimizer {
     compute_dataflow_equation(fn);
     const bool changed = perform_code_motion(fn);
     finalize_expression_info();
-    std::cerr << "lcm is done" << std::endl;
+    //std::cerr << "lcm is done" << std::endl;
     return changed;
   }
   

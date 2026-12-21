@@ -2,29 +2,29 @@
 #include "lunaria.hpp"
 
 namespace Lunaria::HIR {
-  static std::unordered_map<int, std::shared_ptr<HirNode>> map_astID2hirNode = {};
   
-std::shared_ptr<HirNode>
-new_node(HirKind kind, int ast_id){
+HirNodePtr new_node(HirKind kind, int ast_id){
   auto node = std::make_shared<HirNode>();
   node->kind = kind;
+  node->ast_id = ast_id;
   if(ast_id != -1){
-    map_astID2hirNode[ast_id] = node;
+    auto [it, inserted] = map_astID2hirNode.insert_or_assign(ast_id, node);
+    if(inserted) std::cerr << "insert key " << ast_id << "\n";
+    else std::cerr << "overwrite key " << ast_id << "\n";
   }
   return node;
 }
 
-std::shared_ptr<HirNode>
-new_binary(HirKind kind,
-	   std::shared_ptr<HirNode>& lhs,
-	   std::shared_ptr<HirNode>& rhs){
+HirNodePtr new_binary(HirKind kind,
+		      HirNodePtr& lhs,
+		      HirNodePtr& rhs){
   auto hirNode = new_node(kind);  
   hirNode->lhs = lhs;
   hirNode->rhs = rhs;
   return hirNode;
 }
 
-static std::shared_ptr<HirNode>
+static HirNodePtr
 new_num(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
   auto hirNode = new_node(HirKind::HIR_IMM);
   hirNode->val = astNode->val;
@@ -32,25 +32,23 @@ new_num(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
   return hirNode;
 }
 
-std::shared_ptr<HirNode>
-new_num(long long i){
+HirNodePtr new_num(long long i){
   auto hirNode = new_node(HirKind::HIR_IMM);
   hirNode->val = i;
   add_type(hirNode);
   return hirNode;
 }
 
-static std::shared_ptr<HirNode>
+static HirNodePtr
 new_var(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
   auto hirNode = new_node(HirKind::HIR_VAR);
   hirNode->type = astNode->var->type;
-  //hirNode->var = std::move(astNode->var);
   hirNode->var = astNode->var;
   add_type(hirNode);
   return hirNode;
 }
 
-std::shared_ptr<HirNode>
+HirNodePtr
 new_var_node(const std::shared_ptr<Lunaria::Var>& var){
   auto hirNode = new_node(HirKind::HIR_VAR);
   hirNode->type = var->type;
@@ -58,9 +56,8 @@ new_var_node(const std::shared_ptr<Lunaria::Var>& var){
   return hirNode;
 }
 
-std::shared_ptr<HirNode>
-new_add(std::shared_ptr<HirNode>& lhs,
-	std::shared_ptr<HirNode>& rhs){
+HirNodePtr new_add(HirNodePtr& lhs,
+		   HirNodePtr& rhs){
   if(is_integer(lhs->type) && is_integer(rhs->type)){
       //lhs:int rhs:int
       return new_binary(HirKind::HIR_ADD, lhs, rhs);
@@ -77,9 +74,8 @@ new_add(std::shared_ptr<HirNode>& lhs,
     exit(1);
 }
 
-std::shared_ptr<HirNode>
-new_sub(std::shared_ptr<HirNode>& lhs,
-	std::shared_ptr<HirNode>& rhs){
+HirNodePtr new_sub(HirNodePtr& lhs,
+		   HirNodePtr& rhs){
   if(is_integer(lhs->type) && is_integer(rhs->type)){
       //lhs:int rhs:int
       return new_binary(HirKind::HIR_SUB, lhs, rhs);
@@ -96,7 +92,7 @@ new_sub(std::shared_ptr<HirNode>& lhs,
     exit(1);
 }
 
-std::shared_ptr<HirNode>
+HirNodePtr
 program(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
   if(astNode->kind == Selene::Parser::AstKind::AST_NUM){
     return new_num(astNode);
@@ -217,7 +213,7 @@ program(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
     auto hirNode = new_node(HirKind::HIR_IF);
     auto cond = program(astNode->cond);
     auto then = program(astNode->then);
-    std::shared_ptr<HirNode> els = nullptr;
+    HirNodePtr els = nullptr;
     if(astNode->els){
       els = program(astNode->els);
     }
@@ -241,9 +237,9 @@ program(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
     return hirNode;
   } else if(astNode->kind == Selene::Parser::AstKind::AST_FOR){
     auto hirNode = new_node(HirKind::HIR_FOR, astNode->id);
-    std::shared_ptr<HirNode> init = nullptr;
-    std::shared_ptr<HirNode> cond = nullptr;
-    std::shared_ptr<HirNode> inc = nullptr;
+    HirNodePtr init = nullptr;
+    HirNodePtr cond = nullptr;
+    HirNodePtr inc = nullptr;
     if(astNode->init){
       init = program(astNode->init);
     }
@@ -263,12 +259,14 @@ program(const std::unique_ptr<Selene::Parser::AstNode>& astNode){
   } else if(astNode->kind == Selene::Parser::AstKind::AST_BREAK){
     auto hirNode = new_node(HirKind::HIR_BREAK);
     assert(map_astID2hirNode.contains(astNode->target));
-    hirNode->target = map_astID2hirNode[astNode->target];
+    hirNode->target_ast_id = astNode->target;
+    //hirNode->target = map_astID2hirNode[astNode->target];
     return hirNode;
   } else if(astNode->kind == Selene::Parser::AstKind::AST_CONTINUE){
     auto hirNode = new_node(HirKind::HIR_CONTINUE);
     assert(map_astID2hirNode.contains(astNode->target));
-    hirNode->target = map_astID2hirNode[astNode->target];
+    hirNode->target_ast_id = astNode->target;
+    //hirNode->target = map_astID2hirNode[astNode->target];
     return hirNode;
   } else if(astNode->kind == Selene::Parser::AstKind::AST_SWITCH){
     auto hirNode = new_node(HirKind::HIR_SWITCH, astNode->id);

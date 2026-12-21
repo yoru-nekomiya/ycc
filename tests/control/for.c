@@ -3,8 +3,9 @@ int printf();
 
 int main(){
   int x;
+  int y;
   int i;
-  x = 0;
+  x = 0; y = 0;
   for(i = 0; i < 10; i = i+1){
     x = x+1;
   }
@@ -16,7 +17,7 @@ int main(){
   }
   assert(5, x, "init decl in for test");
 
-  x = 0; int y = 0;
+  x = 0; y = 0;
   for(int j = 0; j < 5; j++){
     x += 1;
     break;
@@ -25,6 +26,14 @@ int main(){
   assert(1, x, "x, break in for");
   assert(0, y, "y, break in for");
 
+  x = 0; y = 2; i = 3;
+  for(int j = 0; j < y+i; j++){
+    for(int k = 0; k < i; k++){
+      x++;
+    }
+  }
+  assert(15, x, "x, 2-nested for");
+  
   x = 0;
   for(int j = 0; j < 5; j++){
     for(int k = 0; k < 3; k++){

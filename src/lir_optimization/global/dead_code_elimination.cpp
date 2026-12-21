@@ -1,24 +1,7 @@
 #include "dead_code_elimination.hpp"
 
-
-namespace Lunaria::LIR {
-  /*
-  struct LirSharedPtrHash {      
-   size_t operator()(const LirNodePtr& p) const { 
-     return std::hash<LirNode*>()(p.get());    
-   }
-  };
-
-  struct BasicBlockSharedPtrHash {      
-   size_t operator()(const BasicBlockPtr& p) const { 
-     return std::hash<BasicBlock*>()(p.get());    
-   }
-  };
-  */
-}
-
 namespace Lunaria::LIR::Optimizer {  
-  using PredSet = std::unordered_set<LirNodePtr, LirSharedPtrHash>;
+  using PredSet = std::unordered_set<LirNodePtr, LirSharedPtrHash, LirSharedPtrEqual>;
   using PredMap = std::unordered_map<int, PredSet>;
   PredMap bb_to_gen, bb_to_kill, bb_to_in, bb_to_out;
 
@@ -70,7 +53,7 @@ namespace Lunaria::LIR::Optimizer {
 
   static void compute_dataflow_equation(const FunctionPtr& fn){
     auto worklist = fn->get_reverse_topological_sort();
-    std::unordered_set<BasicBlockPtr, BasicBlockSharedPtrHash> workset(worklist.begin(), worklist.end());
+    std::unordered_set<BasicBlockPtr> workset(worklist.begin(), worklist.end());
     while(!worklist.empty()){
       auto bb = worklist.front();
       worklist.pop_front();
